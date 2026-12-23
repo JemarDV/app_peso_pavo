@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Pesado de Pavos — Conteo y Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              850: '#131C31',
+              900: '#0F172A',
+              950: '#090E1A',
+            },
+            sage: {
+              50: '#F3F7F4',
+              100: '#E2ECE5',
+              200: '#C5D9CC',
+              300: '#9DC0AA',
+              400: '#72A285',
+              500: '#528567',
+              600: '#3E6A50',
+              700: '#335542',
+            },
+          },
+          boxShadow: {
+            'soft-xl': '0 20px 40px -15px rgba(15, 23, 42, 0.12)',
+            'sage-glow': '0 10px 25px -5px rgba(82, 133, 103, 0.35)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Manifiesto PWA dinámico para instalación en Android -->
+  <script>
+    (function setupDynamicManifest() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="44" fill="#0F172A"/><path d="M52 78h88l10 62H42l10-62z" fill="#528567"/><circle cx="96" cy="58" r="18" fill="#C5D9CC"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgIcon);
+        const manifest = {
+          name: 'Pesado de Pavos',
+          short_name: 'Pavos',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F3F7F4',
+          theme_color: '#0F172A',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {
+        // Ignorar si no soporta Blob manifest
+      }
+    })();
+  </script>
+</head>
+
+<body class="bg-sage-50 text-navy-900 font-sans antialiased min-h-screen flex flex-col items-center justify-start selection:bg-sage-200 selection:text-navy-900">
+
+  <!-- Notificación flotante fija superior -->
+  <div
+    id="toast-banner"
+    class="hidden fixed top-4 left-1/2 -translate-x-1/2 w-[calc(100%-3rem)] max-w-md z-50 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 shadow-xl backdrop-blur-md pointer-events-none transition-all"
+    role="status"
+  >
+    <div class="flex items-center gap-2">
+      <span id="toast-icon"></span>
+      <span id="toast-text"></span>
+    </div>
+  </div>
+
+  <!-- Diálogo de confirmación segura para evitar borrados accidentales -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-navy-950/60 backdrop-blur-sm flex items-center justify-center px-6">
+    <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-sage-100">
+      <h3 id="confirm-modal-title" class="text-base font-extrabold text-navy-900">¿Confirmar acción?</h3>
+      <p id="confirm-modal-desc" class="text-xs text-navy-900/65 mt-1.5 leading-relaxed">Esta acción modificará tus registros actuales.</p>
+      <div class="grid grid-cols-2 gap-3 mt-5">
+        <button id="confirm-modal-cancel" type="button" class="py-3 rounded-2xl bg-sage-100 text-navy-900 text-xs font-bold active:scale-95">
+          Cancelar
+        </button>
+        <button id="confirm-modal-ok" type="button" class="py-3 rounded-2xl bg-rose-600 text-white text-xs font-extrabold active:scale-95 shadow-sm">
+          Sí, continuar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Encabezado compacto con márgenes amplios -->
+  <header class="w-full bg-navy-900 text-white pt-5 pb-12 px-6 rounded-b-[2.25rem] shadow-lg relative overflow-hidden">
+    <div class="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-sage-400/15 blur-2xl pointer-events-none"></div>
+
+    <div class="max-w-md mx-auto flex items-center justify-between relative z-10">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-sage-500/20 border border-sage-300/30 flex items-center justify-center">
+          <svg class="w-6 h-6 text-sage-200" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0012 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 01-2.031.352 5.988 5.988 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 01-2.031.352 5.989 5.989 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold tracking-tight text-white leading-tight">Pesado de Pavos</h1>
+          <p class="text-[11px] text-sage-200/85 font-medium">
+            <span id="total-count-display" class="font-bold text-white">0</span> pavos · <span id="total-weight-display" class="font-bold text-sage-200">0.0</span> kg
+          </p>
+        </div>
+      </div>
+
+      <span id="status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-sage-500/20 text-sage-200 border border-sage-300/25">
+        <span class="w-2 h-2 rounded-full bg-sage-300 animate-pulse"></span>
+        En curso
+      </span>
+    </div>
+  </header>
+
+  <!-- Contenedor principal con márgenes generosos (px-6) -->
+  <main class="w-full max-w-md px-6 -mt-8 pb-24 flex-1 flex flex-col gap-6 relative z-20">
+
+    <!-- MODO 1: PANTALLA DE REGISTRO EN CURSO -->
+    <div id="active-mode-container" class="flex flex-col">
+
+      <!-- PRIMERA VISTA LIMPIA (Ocupa el alto inicial para no mostrar los registros de golpe) -->
+      <section class="min-h-[calc(100vh-11rem)] flex flex-col justify-between gap-5">
+
+        <!-- Tarjeta de ingreso principal -->
+        <div class="bg-white rounded-[2rem] p-5 shadow-soft-xl border border-sage-100 flex flex-col gap-4">
+
+          <!-- Cabecera del formulario -->
+          <div class="flex items-center justify-between px-1">
+            <label for="weight-input" class="text-xs font-extrabold uppercase tracking-wider text-navy-900/75">
+              Peso del pavo (kg)
+            </label>
+            <div class="flex items-center gap-2">
+              <button
+                id="demo-btn"
+                type="button"
+                class="text-[11px] font-semibold text-sage-700 bg-sage-100 hover:bg-sage-200 px-3 py-1.5 rounded-xl active:scale-95 transition-all"
+              >
+                + Ejemplo
+              </button>
+              <button
+                id="toggle-config-btn"
+                type="button"
+                class="text-[11px] font-bold text-navy-900/75 bg-sage-50 px-3 py-1.5 rounded-xl border border-sage-200/80 active:scale-95 transition-all flex items-center gap-1.5"
+              >
+                <span id="auto-mode-indicator" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>Ajustes</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Panel de ajustes rápidos -->
+          <div id="quick-config-panel" class="hidden rounded-2xl bg-sage-50 border border-sage-200 p-3.5 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-navy-900">Guardado automático (sin Enter)</span>
+              <button id="auto-save-toggle" type="button" class="px-3 py-1 rounded-xl text-[11px] font-extrabold bg-sage-600 text-white active:scale-95">
+                Activado
+              </button>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-sage-200/60">
+              <span class="text-[11px] font-medium text-navy-900/70">Auto-decimal tras 2 díg. (ej. 115 → 11.5)</span>
+              <button id="auto-decimal-toggle" type="button" class="px-3 py-1 rounded-xl text-[11px] font-bold bg-navy-900 text-white active:scale-95 shrink-0">
+                Sí
+              </button>
+            </div>
+          </div>
+
+          <!-- Formulario de peso -->
+          <form id="weight-form" class="flex flex-col gap-4" novalidate>
+            <div class="relative flex items-center">
+              <input
+                id="weight-input"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="Ej. 8.5 o 11.2"
+                class="w-full h-16 rounded-2xl bg-sage-50/90 border-2 border-sage-200 focus:border-sage-500 focus:bg-white focus:outline-none pl-4 pr-24 text-3xl font-black text-navy-900 placeholder:text-lg placeholder:font-medium placeholder:text-navy-900/30 transition-all"
+              />
+              <button
+                id="add-btn"
+                type="submit"
+                class="absolute right-2.5 h-11 px-4 rounded-xl bg-navy-900 hover:bg-navy-850 active:scale-95 text-white font-bold text-xs shadow-sm transition-all"
+              >
+                Agregar
+              </button>
+            </div>
+
+            <!-- Selector de 3 Categorías: Normal, Decomiso y + Etiqueta -->
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tipo de conteo">
+              <button
+                id="mode-normal-btn"
+                type="button"
+                class="h-11 rounded-2xl bg-navy-900 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border border-navy-900"
+              >
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span>Normal</span>
+              </button>
+
+              <button
+                id="mode-decomiso-btn"
+                type="button"
+                class="h-11 rounded-2xl bg-sage-50 text-navy-900/75 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all border border-sage-200"
+              >
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span>Decomiso</span>
+              </button>
+
+              <button
+                id="mode-tag-btn"
+                type="button"
+                class="h-11 rounded-2xl bg-sage-50 text-navy-900/75 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all border border-sage-200"
+              >
+                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                <span id="mode-tag-btn-label" class="truncate max-w-[68px]">+ Etiqueta</span>
+              </button>
+            </div>
+
+            <!-- Panel para crear o elegir Etiqueta Personalizada (Suma al total general) -->
+            <div id="tag-selector-panel" class="hidden rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 flex flex-col gap-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-extrabold text-indigo-950 uppercase tracking-wider">Etiqueta (suma al total general)</span>
+                <span id="active-tag-pill" class="hidden text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full"></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input
+                  id="new-tag-input"
+                  type="text"
+                  placeholder="Ej. Cliente Juan, Reserva..."
+                  class="flex-1 h-9 rounded-xl bg-white border border-indigo-200 px-3 text-xs font-bold text-navy-900 focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                  id="save-tag-btn"
+                  type="button"
+                  class="h-9 px-3 rounded-xl bg-indigo-600 text-white text-xs font-extrabold active:scale-95 shrink-0"
+                >
+                  Usar
+                </button>
+              </div>
+              <div id="saved-tags-chips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Indicador de modo activo + último peso registrado (Solo lectura rápida, sin botón borrar pegado) -->
+            <div id="last-entry-banner" class="hidden rounded-2xl bg-sage-50 border border-sage-200/80 px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-navy-900/50">Último:</span>
+                <span id="last-entry-value" class="text-base font-black text-navy-900 tabular-nums">0.0 kg</span>
+                <span id="last-entry-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sage-200/70 text-navy-900 truncate">Normal</span>
+              </div>
+              <button
+                id="undo-last-btn"
+                type="button"
+                class="text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-xl active:scale-95 transition-all shrink-0"
+              >
+                ↶ Deshacer
+              </button>
+            </div>
+
+            <!-- Botones principales de sesión -->
+            <div class="grid grid-cols-5 gap-3 pt-2 border-t border-sage-100">
+              <button
+                id="reset-btn"
+                type="button"
+                class="col-span-2 h-12 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-bold text-xs transition-all flex items-center justify-center gap-1.5 border border-rose-200/70"
+              >
+                <span>Reiniciar</span>
+              </button>
+
+              <button
+                id="finish-btn"
+                type="button"
+                class="col-span-3 h-12 rounded-2xl bg-sage-600 hover:bg-sage-700 active:scale-95 text-white font-extrabold text-sm shadow-sage-glow transition-all flex items-center justify-center gap-2"
+              >
+                <span>Ver Dashboard</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                </svg>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Indicador sutil para deslizar y recién ver los registros -->
+        <button
+          id="scroll-to-records-btn"
+          type="button"
+          class="w-full py-3 rounded-2xl bg-white/80 border border-sage-200 text-navy-900/65 text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.99] shadow-sm"
+        >
+          <span>Desliza hacia abajo para ver registros (<span id="scroll-count-hint">0</span>)</span>
+          <svg class="w-4 h-4 text-sage-600" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+          </svg>
+        </button>
+      </section>
+
+      <!-- SECCIÓN DE REGISTROS (Debajo del pliegue: solo se ve al deslizar) -->
+      <section id="records-section" class="pt-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between px-1">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-navy-900/70">
+              Grupos Registrados
+            </h2>
+            <p class="text-[11px] text-navy-900/45 font-medium">Toca un peso si deseas eliminarlo (pide confirmación)</p>
+          </div>
+          <span id="groups-count-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sage-200/70 text-navy-900">
+            0 grupos
+          </span>
+        </div>
+
+        <div id="groups-container" class="flex flex-col gap-3"></div>
+      </section>
+    </div>
+
+    <!-- MODO 2: DASHBOARD DE RESULTADOS -->
+    <div id="summary-mode-container" class="hidden flex-col gap-4">
+
+      <section class="bg-white rounded-[2rem] p-5 shadow-soft-xl border border-sage-100 flex flex-col gap-4">
+        <div class="flex items-center justify-between pb-3 border-b border-sage-100">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-sage-600">Dashboard de Jornada</span>
+            <h2 class="text-xl font-black text-navy-900 mt-0.5">Resumen de Pavos</h2>
+            <p id="summary-timestamp" class="text-[11px] text-navy-900/45 font-medium mt-0.5"></p>
+          </div>
+          <button
+            id="reopen-top-btn"
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-sage-100 text-navy-900 text-xs font-extrabold active:scale-95"
+          >
+            ← Pesar
+          </button>
+        </div>
+
+        <!-- KPIs Principales -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-navy-900 text-white p-4">
+            <span class="text-[10px] uppercase tracking-wider text-sage-300 font-bold block">Total General (Aptos)</span>
+            <span id="kpi-total-count" class="text-2xl font-black block mt-1">0</span>
+            <span id="kpi-total-weight" class="text-xs font-bold text-sage-200">0.0 kg</span>
+          </div>
+
+          <div class="rounded-2xl bg-sage-50 border border-sage-200 p-4">
+            <span class="text-[10px] uppercase tracking-wider text-sage-700 font-bold block">Peso Promedio</span>
+            <span id="kpi-avg-weight" class="text-2xl font-black text-navy-900 block mt-1">0.0</span>
+            <span class="text-xs font-semibold text-navy-900/55">kg / pavo apto</span>
+          </div>
+
+          <div class="rounded-2xl bg-sage-50 border border-sage-200 p-3.5">
+            <span class="text-[10px] uppercase tracking-wider text-navy-900/55 font-bold block">Rango de Pesos</span>
+            <span id="kpi-min-max" class="text-sm font-black text-navy-900 block mt-1">—</span>
+            <span class="text-[11px] font-medium text-navy-900/50">mínimo · máximo</span>
+          </div>
+
+          <div class="rounded-2xl bg-amber-50 border border-amber-300 p-3.5">
+            <span class="text-[10px] uppercase tracking-wider text-amber-900 font-bold block">Decomiso (Merma)</span>
+            <span id="kpi-decomiso-main" class="text-sm font-black text-amber-950 block mt-1">0 pavos · 0.0 kg</span>
+            <span id="kpi-decomiso-pct" class="text-[11px] font-bold text-amber-800">0.0 % del lote</span>
+          </div>
+        </div>
+
+        <!-- Gráfico de barras simple: Distribución por calibres (enteros) -->
+        <div class="rounded-2xl bg-sage-50/70 border border-sage-200 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-navy-900">Distribución por Calibre (kg)</h3>
+            <span class="text-[10px] font-bold text-sage-700">Cantidad de pavos</span>
+          </div>
+          <div id="caliber-chart" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- Desglose por Etiquetas Personalizadas -->
+        <div id="tags-dashboard-section" class="hidden rounded-2xl bg-indigo-50/70 border border-indigo-200 p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-950">Etiquetas Personalizadas</h3>
+            <span class="text-[10px] font-bold text-indigo-700">Incluidas en el total</span>
+          </div>
+          <div id="tags-breakdown-list" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- Botones de exportación -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button
+            id="copy-report-btn"
+            type="button"
+            class="py-3.5 px-3 rounded-2xl bg-sage-600 hover:bg-sage-700 active:scale-95 text-white font-bold text-xs shadow-sage-glow transition-all"
+          >
+            <span id="copy-report-label">Copiar resumen</span>
+          </button>
+          <button
+            id="download-csv-btn"
+            type="button"
+            class="py-3.5 px-3 rounded-2xl bg-navy-900 hover:bg-navy-850 active:scale-95 text-white font-bold text-xs shadow-md transition-all"
+          >
+            Descargar CSV
+          </button>
+        </div>
+
+        <button
+          id="new-session-btn"
+          type="button"
+          class="w-full py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-bold text-xs border border-rose-200/70 transition-all"
+        >
+          Iniciar nueva jornada (borrar todo)
+        </button>
+      </section>
+    </div>
+
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'pesado_pavos_v1';
+      const VISIBLE_CHIPS_LIMIT = 20;
+
+      // Referencias DOM
+      const toastBanner = document.getElementById('toast-banner');
+      const toastIcon = document.getElementById('toast-icon');
+      const toastText = document.getElementById('toast-text');
+      const confirmModal = document.getElementById('confirm-modal');
+      const confirmModalTitle = document.getElementById('confirm-modal-title');
+      const confirmModalDesc = document.getElementById('confirm-modal-desc');
+      const confirmModalCancel = document.getElementById('confirm-modal-cancel');
+      const confirmModalOk = document.getElementById('confirm-modal-ok');
+
+      const totalCountDisplay = document.getElementById('total-count-display');
+      const totalWeightDisplay = document.getElementById('total-weight-display');
+      const statusBadge = document.getElementById('status-badge');
+
+      const activeModeContainer = document.getElementById('active-mode-container');
+      const summaryModeContainer = document.getElementById('summary-mode-container');
+
+      const weightForm = document.getElementById('weight-form');
+      const weightInput = document.getElementById('weight-input');
+      const demoBtn = document.getElementById('demo-btn');
+      const toggleConfigBtn = document.getElementById('toggle-config-btn');
+      const quickConfigPanel = document.getElementById('quick-config-panel');
+      const autoModeIndicator = document.getElementById('auto-mode-indicator');
+      const autoSaveToggle = document.getElementById('auto-save-toggle');
+      const autoDecimalToggle = document.getElementById('auto-decimal-toggle');
+
+      const modeNormalBtn = document.getElementById('mode-normal-btn');
+      const modeDecomisoBtn = document.getElementById('mode-decomiso-btn');
+      const modeTagBtn = document.getElementById('mode-tag-btn');
+      const modeTagBtnLabel = document.getElementById('mode-tag-btn-label');
+      const tagSelectorPanel = document.getElementById('tag-selector-panel');
+      const activeTagPill = document.getElementById('active-tag-pill');
+      const newTagInput = document.getElementById('new-tag-input');
+      const saveTagBtn = document.getElementById('save-tag-btn');
+      const savedTagsChips = document.getElementById('saved-tags-chips');
+
+      const lastEntryBanner = document.getElementById('last-entry-banner');
+      const lastEntryValue = document.getElementById('last-entry-value');
+      const lastEntryBadge = document.getElementById('last-entry-badge');
+      const undoLastBtn = document.getElementById('undo-last-btn');
+
+      const resetBtn = document.getElementById('reset-btn');
+      const finishBtn = document.getElementById('finish-btn');
+      const scrollToRecordsBtn = document.getElementById('scroll-to-records-btn');
+      const scrollCountHint = document.getElementById('scroll-count-hint');
+      const recordsSection = document.getElementById('records-section');
+      const groupsCountBadge = document.getElementById('groups-count-badge');
+      const groupsContainer = document.getElementById('groups-container');
+
+      const reopenTopBtn = document.getElementById('reopen-top-btn');
+      const summaryTimestamp = document.getElementById('summary-timestamp');
+      const kpiTotalCount = document.getElementById('kpi-total-count');
+      const kpiTotalWeight = document.getElementById('kpi-total-weight');
+      const kpiAvgWeight = document.getElementById('kpi-avg-weight');
+      const kpiMinMax = document.getElementById('kpi-min-max');
+      const kpiDecomisoMain = document.getElementById('kpi-decomiso-main');
+      const kpiDecomisoPct = document.getElementById('kpi-decomiso-pct');
+      const caliberChart = document.getElementById('caliber-chart');
+      const tagsDashboardSection = document.getElementById('tags-dashboard-section');
+      const tagsBreakdownList = document.getElementById('tags-breakdown-list');
+      const copyReportBtn = document.getElementById('copy-report-btn');
+      const copyReportLabel = document.getElementById('copy-report-label');
+      const downloadCsvBtn = document.getElementById('download-csv-btn');
+      const newSessionBtn = document.getElementById('new-session-btn');
+
+      let state = {
+        entries: [],
+        savedTags: ['Reserva', 'Especial'],
+        activeTag: '',
+        mode: 'normal', // 'normal' | 'decomiso' | 'tag'
+        autoSave: true,
+        autoDecimal: true,
+        isFinished: false,
+        finishedAt: null
+      };
+
+      const expandedGroups = new Set();
+      let toastTimeout = null;
+      let autoSaveTimer = null;
+      let pendingConfirmCallback = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.entries)) {
+              state = { ...state, ...parsed };
+            }
+          }
+        } catch (e) {
+          // Mantener por defecto
+        }
+        updateConfigUI();
+        updateModeUI();
+        renderSavedTags();
+        render();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function showToast(message, type = 'info') {
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastBanner.className = 'fixed top-4 left-1/2 -translate-x-1/2 w-[calc(100%-3rem)] max-w-md z-50 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 shadow-xl backdrop-blur-md pointer-events-none transition-all border';
+        if (type === 'error') {
+          toastBanner.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+          toastIcon.textContent = '⚠️';
+        } else {
+          toastBanner.classList.add('bg-sage-100', 'text-sage-800', 'border-sage-300');
+          toastIcon.textContent = '✓';
+        }
+        toastText.textContent = message;
+        toastTimeout = setTimeout(() => toastBanner.classList.add('hidden'), 2200);
+      }
+
+      function askConfirm(title, desc, onConfirm) {
+        confirmModalTitle.textContent = title;
+        confirmModalDesc.textContent = desc;
+        pendingConfirmCallback = onConfirm;
+        confirmModal.classList.remove('hidden');
+      }
+
+      confirmModalCancel.addEventListener('click', () => {
+        confirmModal.classList.add('hidden');
+        pendingConfirmCallback = null;
+      });
+
+      confirmModalOk.addEventListener('click', () => {
+        confirmModal.classList.add('hidden');
+        if (pendingConfirmCallback) pendingConfirmCallback();
+        pendingConfirmCallback = null;
+      });
+
+      function formatNumber(num) {
+        const rounded = Math.round((num + Number.EPSILON) * 1e8) / 1e8;
+        return Number.isInteger(rounded) ? rounded.toFixed(1) : String(rounded);
+      }
+
+      function sanitizeSingleWeight(raw) {
+        let cleaned = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+        const parts = cleaned.split('.');
+        if (parts.length > 2) cleaned = parts[0] + '.' + parts.slice(1).join('');
+        return cleaned;
+      }
+
+      function parseValidWeight(raw) {
+        const cleaned = sanitizeSingleWeight(raw);
+        if (!cleaned || cleaned === '.') return null;
+        const num = parseFloat(cleaned);
+        if (isNaN(num) || num < 0) return null;
+        return Math.round((num + Number.EPSILON) * 1e8) / 1e8;
+      }
+
+      function updateConfigUI() {
+        autoSaveToggle.textContent = state.autoSave ? 'Activado' : 'Manual';
+        autoSaveToggle.className = state.autoSave
+          ? 'px-3 py-1 rounded-xl text-[11px] font-extrabold bg-sage-600 text-white active:scale-95'
+          : 'px-3 py-1 rounded-xl text-[11px] font-bold bg-white text-navy-900 border border-sage-200 active:scale-95';
+        autoModeIndicator.className = state.autoSave ? 'w-1.5 h-1.5 rounded-full bg-emerald-500' : 'w-1.5 h-1.5 rounded-full bg-slate-400';
+
+        autoDecimalToggle.textContent = state.autoDecimal ? 'Sí' : 'No';
+        autoDecimalToggle.className = state.autoDecimal
+          ? 'px-3 py-1 rounded-xl text-[11px] font-bold bg-navy-900 text-white active:scale-95 shrink-0'
+          : 'px-3 py-1 rounded-xl text-[11px] font-bold bg-white text-navy-900 border border-sage-200 active:scale-95 shrink-0';
+      }
+
+      function updateModeUI() {
+        const baseInactive = 'h-11 rounded-2xl bg-sage-50 text-navy-900/75 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all border border-sage-200';
+        modeNormalBtn.className = baseInactive;
+        modeDecomisoBtn.className = baseInactive;
+        modeTagBtn.className = baseInactive;
+        tagSelectorPanel.classList.add('hidden');
+        weightInput.classList.remove('border-amber-400', 'bg-amber-50/40', 'border-indigo-400', 'bg-indigo-50/30');
+        weightInput.classList.add('border-sage-200', 'bg-sage-50/90');
+
+        if (state.mode === 'decomiso') {
+          modeDecomisoBtn.className = 'h-11 rounded-2xl bg-amber-600 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border border-amber-600';
+          weightInput.classList.remove('border-sage-200', 'bg-sage-50/90');
+          weightInput.classList.add('border-amber-400', 'bg-amber-50/40');
+        } else if (state.mode === 'tag') {
+          modeTagBtn.className = 'h-11 rounded-2xl bg-indigo-600 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border border-indigo-600';
+          tagSelectorPanel.classList.remove('hidden');
+          weightInput.classList.remove('border-sage-200', 'bg-sage-50/90');
+          weightInput.classList.add('border-indigo-400', 'bg-indigo-50/30');
+          modeTagBtnLabel.textContent = state.activeTag || '+ Etiqueta';
+        } else {
+          modeNormalBtn.className = 'h-11 rounded-2xl bg-navy-900 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all border border-navy-900';
+          modeTagBtnLabel.textContent = '+ Etiqueta';
+        }
+
+        if (state.activeTag) {
+          activeTagPill.textContent = state.activeTag;
+          activeTagPill.classList.remove('hidden');
+        } else {
+          activeTagPill.classList.add('hidden');
+        }
+      }
+
+      function renderSavedTags() {
+        savedTagsChips.innerHTML = '';
+        state.savedTags.forEach((tag) => {
+          const isSelected = state.activeTag === tag;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = tag;
+          btn.className = isSelected
+            ? 'px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-[11px] font-bold active:scale-95'
+            : 'px-2.5 py-1 rounded-xl bg-white text-indigo-900 border border-indigo-200 text-[11px] font-semibold active:scale-95';
+          btn.addEventListener('click', () => {
+            state.activeTag = tag;
+            state.mode = 'tag';
+            saveState();
+            updateModeUI();
+            renderSavedTags();
+            weightInput.focus();
+          });
+          savedTagsChips.appendChild(btn);
+        });
+      }
+
+      function getAptEntries() {
+        return state.entries.filter((e) => e.type !== 'decomiso');
+      }
+
+      function getDecomisoEntries() {
+        return state.entries.filter((e) => e.type === 'decomiso');
+      }
+
+      function getGroupedEntries() {
+        const map = new Map();
+        getAptEntries().forEach((entry) => {
+          const intPart = Math.floor(entry.value);
+          if (!map.has(intPart)) map.set(intPart, []);
+          map.get(intPart).push(entry);
+        });
+        return Array.from(map.keys()).sort((a, b) => a - b).map((k) => {
+          const items = map.get(k);
+          const subtotal = items.reduce((acc, i) => acc + i.value, 0);
+          return { integer: k, items, count: items.length, subtotal };
+        });
+      }
+
+      function commitWeight(val) {
+        const isDecomiso = state.mode === 'decomiso';
+        const tag = (state.mode === 'tag' && state.activeTag) ? state.activeTag : '';
+        state.entries.push({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          value: Math.round((val + Number.EPSILON) * 1e8) / 1e8,
+          type: isDecomiso ? 'decomiso' : 'normal',
+          tag
+        });
+        saveState();
+        render();
+        weightInput.value = '';
+        weightInput.focus();
+        if (navigator.vibrate) navigator.vibrate(15);
+        if (isDecomiso) showToast(`+${formatNumber(val)} kg → Decomiso`);
+        else if (tag) showToast(`+${formatNumber(val)} kg → ${tag} (y Total)`);
+        else showToast(`+${formatNumber(val)} kg → Entero ${Math.floor(val)}`);
+      }
+
+      function render() {
+        const aptEntries = getAptEntries();
+        const decEntries = getDecomisoEntries();
+        const groups = getGroupedEntries();
+        const totalAllCount = state.entries.length;
+        const totalAllWeight = state.entries.reduce((s, e) => s + e.value, 0);
+        const totalAptWeight = aptEntries.reduce((s, e) => s + e.value, 0);
+        const totalDecWeight = decEntries.reduce((s, e) => s + e.value, 0);
+
+        totalCountDisplay.textContent = aptEntries.length;
+        totalWeightDisplay.textContent = formatNumber(totalAptWeight);
+        scrollCountHint.textContent = totalAllCount;
+
+        if (state.isFinished) {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/15 text-white border border-white/20';
+          statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Dashboard`;
+          activeModeContainer.classList.add('hidden');
+          summaryModeContainer.classList.remove('hidden');
+          summaryModeContainer.classList.add('flex');
+
+          summaryTimestamp.textContent = state.finishedAt ? `Actualizado: ${state.finishedAt}` : '';
+          kpiTotalCount.textContent = `${aptEntries.length} pavos`;
+          kpiTotalWeight.textContent = `${formatNumber(totalAptWeight)} kg netos`;
+          kpiAvgWeight.textContent = aptEntries.length > 0 ? formatNumber(totalAptWeight / aptEntries.length) : '0.0';
+
+          if (aptEntries.length > 0) {
+            const vals = aptEntries.map((e) => e.value);
+            kpiMinMax.textContent = `${formatNumber(Math.min(...vals))} · ${formatNumber(Math.max(...vals))} kg`;
+          } else {
+            kpiMinMax.textContent = '—';
+          }
+
+          kpiDecomisoMain.textContent = `${decEntries.length} pavos · ${formatNumber(totalDecWeight)} kg`;
+          const pct = totalAllWeight > 0 ? ((totalDecWeight / totalAllWeight) * 100) : 0;
+          kpiDecomisoPct.textContent = `${pct.toFixed(1)} % del peso total`;
+
+          // Gráfico de barras por calibre
+          caliberChart.innerHTML = '';
+          const maxCount = Math.max(...groups.map((g) => g.count), 1);
+          groups.forEach((g) => {
+            const widthPct = Math.max(8, Math.round((g.count / maxCount) * 100));
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2.5 text-xs';
+            row.innerHTML = `
+              <span class="w-10 font-extrabold text-navy-900 shrink-0">${g.integer} kg</span>
+              <div class="flex-1 h-6 bg-white rounded-xl border border-sage-200 overflow-hidden flex items-center">
+                <div class="h-full bg-sage-600 rounded-xl flex items-center justify-end pr-2 text-[10px] font-extrabold text-white transition-all" style="width:${widthPct}%">
+                  ${g.count}
+                </div>
+              </div>
+              <span class="w-16 text-right text-[11px] font-bold text-navy-900/65 shrink-0">${formatNumber(g.subtotal)} kg</span>
+            `;
+            caliberChart.appendChild(row);
+          });
+
+          // Desglose por etiquetas personalizadas
+          const tagMap = new Map();
+          aptEntries.forEach((e) => {
+            if (!e.tag) return;
+            if (!tagMap.has(e.tag)) tagMap.set(e.tag, []);
+            tagMap.get(e.tag).push(e);
+          });
+
+          if (tagMap.size > 0) {
+            tagsDashboardSection.classList.remove('hidden');
+            tagsBreakdownList.innerHTML = '';
+            tagMap.forEach((items, tagName) => {
+              const sum = items.reduce((a, b) => a + b.value, 0);
+              const avg = sum / items.length;
+              const div = document.createElement('div');
+              div.className = 'bg-white rounded-xl p-3 border border-indigo-200 flex items-center justify-between';
+              div.innerHTML = `
+                <div>
+                  <span class="text-xs font-extrabold text-indigo-950 block">${tagName}</span>
+                  <span class="text-[11px] text-navy-900/55">Promedio: ${formatNumber(avg)} kg/pavo</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-xs font-black text-navy-900 block">${items.length} pavos</span>
+                  <span class="text-[11px] font-bold text-indigo-700">${formatNumber(sum)} kg</span>
+                </div>
+              `;
+              tagsBreakdownList.appendChild(div);
+            });
+          } else {
+            tagsDashboardSection.classList.add('hidden');
+          }
+          return;
+        }
+
+        // Vista en curso
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-sage-500/20 text-sage-200 border border-sage-300/25';
+        statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sage-300 animate-pulse"></span> En curso`;
+        summaryModeContainer.classList.add('hidden');
+        summaryModeContainer.classList.remove('flex');
+        activeModeContainer.classList.remove('hidden');
+
+        if (state.entries.length > 0) {
+          const last = state.entries[state.entries.length - 1];
+          lastEntryBanner.classList.remove('hidden');
+          lastEntryValue.textContent = `${formatNumber(last.value)} kg`;
+          if (last.type === 'decomiso') {
+            lastEntryBadge.textContent = 'Decomiso';
+            lastEntryBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-200 text-amber-950';
+          } else if (last.tag) {
+            lastEntryBadge.textContent = last.tag;
+            lastEntryBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-900';
+          } else {
+            lastEntryBadge.textContent = 'Normal';
+            lastEntryBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sage-200/80 text-navy-900';
+          }
+        } else {
+          lastEntryBanner.classList.add('hidden');
+        }
+
+        const totalBuckets = groups.length + (decEntries.length > 0 ? 1 : 0);
+        groupsCountBadge.textContent = `${totalBuckets} ${totalBuckets === 1 ? 'grupo' : 'grupos'}`;
+        groupsContainer.innerHTML = '';
+
+        if (totalBuckets === 0) {
+          groupsContainer.innerHTML = `
+            <div class="bg-white rounded-3xl p-7 text-center border border-dashed border-sage-200">
+              <p class="text-sm font-bold text-navy-900">Aún no hay pavos registrados</p>
+              <p class="text-xs text-navy-900/50 mt-1">Vuelve arriba para ingresar el primer peso.</p>
+            </div>
+          `;
+          return;
+        }
+
+        groups.forEach((group) => {
+          const card = document.createElement('div');
+          card.className = 'bg-white rounded-3xl p-4 shadow-sm border border-sage-100';
+          const isExpanded = expandedGroups.has(group.integer);
+          const hasOverflow = group.items.length > VISIBLE_CHIPS_LIMIT;
+          const itemsToShow = (hasOverflow && !isExpanded) ? group.items.slice(-VISIBLE_CHIPS_LIMIT) : group.items;
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between pb-3 border-b border-sage-100">
+              <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-2xl bg-navy-900 text-white font-extrabold text-base flex items-center justify-center">${group.integer}</span>
+                <div>
+                  <h3 class="text-sm font-bold text-navy-900">Calibre ${group.integer} kg</h3>
+                  <p class="text-[11px] text-navy-900/55">Subtotal: <strong>${formatNumber(group.subtotal)} kg</strong></p>
+                </div>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-sage-100 text-sage-800 text-xs font-extrabold">${group.count}</span>
+            </div>
+          `;
+
+          const wrap = document.createElement('div');
+          wrap.className = 'flex flex-wrap gap-2 pt-3';
+
+          if (hasOverflow && !isExpanded) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-3 py-1.5 rounded-xl bg-navy-900/5 text-navy-900 text-xs font-bold';
+            btn.textContent = `+${group.items.length - VISIBLE_CHIPS_LIMIT} anteriores...`;
+            btn.addEventListener('click', () => { expandedGroups.add(group.integer); render(); });
+            wrap.appendChild(btn);
+          }
+
+          itemsToShow.forEach((item) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = item.tag
+              ? 'px-3 py-2 rounded-xl bg-indigo-50 text-indigo-950 border border-indigo-200 text-xs font-bold active:scale-95'
+              : 'px-3 py-2 rounded-xl bg-sage-50 text-navy-900 border border-sage-200 text-xs font-bold active:scale-95';
+            chip.textContent = item.tag ? `${formatNumber(item.value)} · ${item.tag}` : formatNumber(item.value);
+            chip.addEventListener('click', () => {
+              askConfirm(
+                '¿Eliminar este peso?',
+                `Se quitará ${formatNumber(item.value)} kg${item.tag ? ` (${item.tag})` : ''} de tus registros.`,
+                () => {
+                  const idx = state.entries.findIndex((e) => e.id === item.id);
+                  if (idx !== -1) state.entries.splice(idx, 1);
+                  saveState();
+                  render();
+                  showToast('Registro eliminado');
+                }
+              );
+            });
+            wrap.appendChild(chip);
+          });
+
+          card.appendChild(wrap);
+          groupsContainer.appendChild(card);
+        });
+
+        if (decEntries.length > 0) {
+          const decCard = document.createElement('div');
+          decCard.className = 'bg-amber-50/80 rounded-3xl p-4 border-2 border-amber-300';
+          decCard.innerHTML = `
+            <div class="flex items-center justify-between pb-3 border-b border-amber-200">
+              <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-2xl bg-amber-600 text-white font-extrabold text-base flex items-center justify-center">D</span>
+                <div>
+                  <h3 class="text-sm font-bold text-amber-950">Decomiso</h3>
+                  <p class="text-[11px] text-amber-900/75">Suma: <strong>${formatNumber(totalDecWeight)} kg</strong></p>
+                </div>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-amber-200 text-amber-950 text-xs font-extrabold">${decEntries.length}</span>
+            </div>
+          `;
+          const wrap = document.createElement('div');
+          wrap.className = 'flex flex-wrap gap-2 pt-3';
+          decEntries.forEach((item) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'px-3 py-2 rounded-xl bg-white text-amber-950 border border-amber-300 text-xs font-extrabold active:scale-95';
+            chip.textContent = formatNumber(item.value);
+            chip.addEventListener('click', () => {
+              askConfirm(
+                '¿Eliminar decomiso?',
+                `Se quitará ${formatNumber(item.value)} kg de la lista de Decomiso.`,
+                () => {
+                  const idx = state.entries.findIndex((e) => e.id === item.id);
+                  if (idx !== -1) state.entries.splice(idx, 1);
+                  saveState();
+                  render();
+                  showToast('Decomiso eliminado');
+                }
+              );
+            });
+            wrap.appendChild(chip);
+          });
+          decCard.appendChild(wrap);
+          groupsContainer.appendChild(decCard);
+        }
+      }
+
+      // Eventos
+      weightInput.addEventListener('input', (e) => {
+        if (autoSaveTimer) clearTimeout(autoSaveTimer);
+        let cleaned = sanitizeSingleWeight(e.target.value);
+        if (state.autoDecimal && !cleaned.includes('.') && cleaned.length === 3 && !cleaned.startsWith('0')) {
+          cleaned = cleaned.slice(0, 2) + '.' + cleaned.slice(2);
+        }
+        if (e.target.value !== cleaned) e.target.value = cleaned;
+
+        if (!state.autoSave || !cleaned) return;
+        const m = cleaned.match(/^(\d+)\.(\d+)$/);
+        if (m) {
+          const val = parseValidWeight(cleaned);
+          if (val !== null) {
+            const delay = m[1].length >= 2 ? 150 : 480;
+            autoSaveTimer = setTimeout(() => commitWeight(val), delay);
+          }
+        }
+      });
+
+      weightForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (autoSaveTimer) clearTimeout(autoSaveTimer);
+        const val = parseValidWeight(weightInput.value);
+        if (val === null) {
+          showToast('Ingresa un peso válido', 'error');
+          return;
+        }
+        commitWeight(val);
+      });
+
+      modeNormalBtn.addEventListener('click', () => { state.mode = 'normal'; saveState(); updateModeUI(); weightInput.focus(); });
+      modeDecomisoBtn.addEventListener('click', () => { state.mode = 'decomiso'; saveState(); updateModeUI(); weightInput.focus(); });
+      modeTagBtn.addEventListener('click', () => { state.mode = 'tag'; saveState(); updateModeUI(); });
+
+      saveTagBtn.addEventListener('click', () => {
+        const tag = newTagInput.value.trim();
+        if (!tag) return;
+        if (!state.savedTags.includes(tag)) state.savedTags.push(tag);
+        state.activeTag = tag;
+        state.mode = 'tag';
+        newTagInput.value = '';
+        saveState();
+        updateModeUI();
+        renderSavedTags();
+        showToast(`Etiqueta activa: ${tag}`);
+      });
+
+      toggleConfigBtn.addEventListener('click', () => quickConfigPanel.classList.toggle('hidden'));
+      autoSaveToggle.addEventListener('click', () => { state.autoSave = !state.autoSave; saveState(); updateConfigUI(); });
+      autoDecimalToggle.addEventListener('click', () => { state.autoDecimal = !state.autoDecimal; saveState(); updateConfigUI(); });
+
+      undoLastBtn.addEventListener('click', () => {
+        if (state.entries.length === 0) return;
+        const last = state.entries[state.entries.length - 1];
+        askConfirm(
+          '¿Deshacer último registro?',
+          `Se eliminará el peso ${formatNumber(last.value)} kg.`,
+          () => {
+            state.entries.pop();
+            saveState();
+            render();
+            showToast(`Deshecho: ${formatNumber(last.value)} kg`);
+          }
+        );
+      });
+
+      scrollToRecordsBtn.addEventListener('click', () => {
+        recordsSection.scrollIntoView({ behavior: 'smooth' });
+      });
+
+      demoBtn.addEventListener('click', () => {
+        const sample = [
+          { value: 7.4, type: 'normal', tag: '' },
+          { value: 8.2, type: 'normal', tag: 'Reserva' },
+          { value: 8.8, type: 'normal', tag: '' },
+          { value: 9.5, type: 'normal', tag: 'Especial' },
+          { value: 10.1, type: 'normal', tag: 'Reserva' },
+          { value: 6.3, type: 'decomiso', tag: '' }
+        ];
+        sample.forEach((s, i) => state.entries.push({ ...s, id: `demo_${Date.now()}_${i}` }));
+        saveState();
+        render();
+        showToast('6 pavos de ejemplo agregados');
+      });
+
+      resetBtn.addEventListener('click', () => {
+        if (state.entries.length === 0) return;
+        askConfirm('¿Reiniciar conteo?', 'Se borrarán todos los pavos registrados en esta jornada.', () => {
+          state.entries = [];
+          state.isFinished = false;
+          expandedGroups.clear();
+          saveState();
+          render();
+          showToast('Jornada reiniciada');
+        });
+      });
+
+      finishBtn.addEventListener('click', () => {
+        if (state.entries.length === 0) {
+          showToast('Registra al menos un pavo primero', 'error');
+          return;
+        }
+        const now = new Date();
+        state.finishedAt = now.toLocaleDateString('es-PE') + ' ' + now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+        state.isFinished = true;
+        saveState();
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      reopenTopBtn.addEventListener('click', () => {
+        state.isFinished = false;
+        saveState();
+        render();
+      });
+
+      newSessionBtn.addEventListener('click', () => {
+        askConfirm('¿Iniciar nueva jornada?', 'Se borrarán todos los datos actuales para empezar de cero.', () => {
+          state.entries = [];
+          state.isFinished = false;
+          expandedGroups.clear();
+          saveState();
+          render();
+          showToast('Lista limpia para nueva jornada');
+        });
+      });
+
+      copyReportBtn.addEventListener('click', () => {
+        const apt = getAptEntries();
+        const dec = getDecomisoEntries();
+        const aptW = apt.reduce((a, b) => a + b.value, 0);
+        const decW = dec.reduce((a, b) => a + b.value, 0);
+        const text = [
+          '🦃 REPORTE PESADO DE PAVOS',
+          `Aptos (Total General): ${apt.length} pavos | ${formatNumber(aptW)} kg`,
+          `Promedio: ${apt.length ? formatNumber(aptW / apt.length) : '0.0'} kg/pavo`,
+          `Decomiso: ${dec.length} pavos | ${formatNumber(decW)} kg`
+        ].join('\n');
+
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          copyReportLabel.textContent = '¡Copiado!';
+          setTimeout(() => copyReportLabel.textContent = 'Copiar resumen', 1800);
+          showToast('Resumen copiado');
+        } catch (e) {}
+        document.body.removeChild(ta);
+      });
+
+      downloadCsvBtn.addEventListener('click', () => {
+        const groups = getGroupedEntries();
+        const dec = getDecomisoEntries();
+        if (groups.length === 0 && dec.length === 0) return;
+
+        const cols = groups.map((g) => ({ header: `${g.integer}kg`, items: g.items }));
+        if (dec.length > 0) cols.push({ header: 'Decomiso', items: dec });
+
+        const maxRows = Math.max(...cols.map((c) => c.items.length));
+        const rows = ['sep=;', cols.map((c) => c.header).join(';')];
+        for (let r = 0; r < maxRows; r++) {
+          rows.push(cols.map((c) => {
+            if (r >= c.items.length) return '';
+            const it = c.items[r];
+            return it.tag ? `${formatNumber(it.value)} (${it.tag})` : formatNumber(it.value);
+          }).join(';'));
+        }
+
+        const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `pesado_pavos_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { document.body.removeChild(link); URL.revokeObjectURL(url); }, 200);
+        showToast('CSV descargado');
+      });
+
+      loadState();
+    })();
+  </script>
+</body>
+</html>
